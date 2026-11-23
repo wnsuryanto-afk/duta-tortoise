@@ -105,7 +105,7 @@ console.log("Keterangan yang dibuang:");
 let kembali = 0;
 for (const u of UKURAN) {
   for (const c of CLUTCH) {
-    const html = labelRingkasHTML(c.b, u, QR, u.palet, c.urut ?? null);
+    const html = labelRingkasHTML(c.b, u, QR, u.palet);
     for (const kata of DIBUANG) {
       if (html.includes(kata)) { salah(`${u.nama} / ${c.nama}: "${kata}" kembali muncul di label`); kembali++; }
     }
@@ -161,7 +161,7 @@ if (klaimSalah === 0) {
 console.log("Isi wajib:");
 for (const u of UKURAN) {
   for (const c of CLUTCH) {
-    const html = labelRingkasHTML(c.b, u, QR, u.palet, c.urut ?? null);
+    const html = labelRingkasHTML(c.b, u, QR, u.palet);
     for (const [apa, pola] of [
       ["QR", /<img src="data:image/],
       ["PERKIRAAN MENETAS", /PERKIRAAN MENETAS/],
@@ -170,18 +170,32 @@ for (const u of UKURAN) {
       ["nama jantan", new RegExp(c.b.male_name)],
       ["nama betina", new RegExp(c.b.female_name)],
       ["kotak centang candling", /border:2px solid [^;]+;background:#fff/],
-      /*
-        Lencana URUT hanya diwajibkan untuk clutch uji yang MEMBAWA nomornya.
-        Label yang dicetak tanpa tahu urutannya sengaja tidak menampilkan
-        lencana sama sekali — lebih baik tidak ada angka daripada angka yang
-        menggoda untuk dipercaya. Lihat labelRingkas.js.
-      */
-      ...(c.urut ? [["lencana URUT", /URUT/], ["angka urut", new RegExp(">" + c.urut + "<")]] : []),
     ]) {
       if (!pola.test(html)) salah(`${u.nama} / ${c.nama}: ${apa} tidak ada`);
     }
   }
 }
+/*
+  LENCANA URUT TIDAK BOLEH KEMBALI — 23 Nov 2026.
+
+  Dipasang 14 Nov, dibuang 23 Nov atas pengamatan pemiliknya: "jika sudah
+  menetas, otomatis nomornya akan terus bergerak". Nomor yang tercetak di
+  kertas kehilangan jangkarnya begitu clutch pertama menetas — tidak ada lagi
+  kotak bernomor 1 di rak itu. Alasan lengkapnya di labelRingkas.js.
+
+  Penjaga ini ada supaya ia tidak kembali diam-diam lewat perubahan lain:
+  yang menggantikannya, tanggal perkiraan menetas, sudah dijaga di bagian
+  "Tulisan terbesar" di bawah.
+*/
+for (const u of UKURAN) {
+  for (const c of CLUTCH) {
+    const html = labelRingkasHTML(c.b, u, QR, u.palet);
+    if (/>URUT</.test(html)) {
+      salah(`${u.nama} / ${c.nama}: lencana URUT kembali — nomor urut tercetak basi begitu clutch pertama menetas`);
+    }
+  }
+}
+
 console.log(`  7 bagian wajib ada di ${UKURAN.length * CLUTCH.length} label.`);
 
 // ── 6. Clutch tanpa tanggal tidak boleh mencetak "Invalid Date" ───────────
@@ -284,6 +298,79 @@ if (!CHROMIUM) {
   // tetapi perangkat yang tidak punya Arial akan memakai gantinya — dan
   // gantinya itulah yang dulu memotong.
   const FONT = ["Arial, Helvetica, sans-serif", "'DejaVu Sans', sans-serif", "'Liberation Serif', serif", "monospace"];
+  // Nama inkubator yang benar-benar tercatat di kebun ini, apa adanya.
+  const NAMA_INKUBATOR = ["Inkubator 1", "Inkubator Besar", "Showcase 2pintu", "Inkubator  kecil "];
+
+  /*
+    TIDAK ADA YANG KELUAR DARI TEPI LABEL — 23 Nov 2026.
+
+    Bagian 9 di bawah mengukur pemotongan ke BAWAH. Tidak ada yang pernah
+    mengukur ke SAMPING, dan di situlah cacat ini bersembunyi enam hari:
+
+      diukur 23 Nov 2026, label 40 × 30 mm, keempat tumpukan huruf —
+      kotak centang teropong berakhir 5px DI LUAR tepi kanan label.
+
+    Sebabnya keterangan inkubator yang ditambahkan ke pita bawah pada 17 Nov
+    mendorongnya keluar, dan blok kiri pita itu tidak boleh menyempit. Yang
+    tercetak: kotak centang terpotong printer — justru kotak yang harus
+    dicoret pulpen tiap kali telur diteropong.
+
+    Yang diperiksa: SETIAP elemen harus berada di dalam persegi labelnya.
+    Ini bukan pemeriksaan "scrollWidth > clientWidth" — tulisan yang sengaja
+    dipotong "…" memang melebihi kotaknya dan itu benar. Yang salah adalah
+    elemen yang MELEWATI tepi label.
+  */
+  {
+    let diperiksa = 0;
+    for (const u of UKURAN) {
+      for (const c of CLUTCH) {
+        /*
+          SEMUA nama inkubator yang dipakai kebun ini dicoba, bukan satu saja.
+
+          Uji merah penjaga ini lolos palsu DUA KALI. Pertama karena clutch
+          ujinya tidak punya nama inkubator sama sekali. Kedua — yang lebih
+          menipu — karena dipakai nama TERPANJANG, dan nama panjang justru
+          AMAN: keterangan lemari itu kotak `flex`, jadi semakin lebar ia
+          semakin banyak menyerap penyempitan. Yang mendorong kotak centang
+          keluar justru nama PENDEK, yang tidak punya apa-apa untuk
+          direlakan. Diukur pada berkas yang sama: "Inkubator Besar" keluar
+          5px, "Inkubator  kecil " tetap di dalam.
+        */
+        for (const namaLemari of NAMA_INKUBATOR) {
+        const html = labelRingkasHTML(
+          { ...c.b, incubator_name: namaLemari },
+          u, QR, u.palet, "C23-3", { temp_setting: 30.5, humidity_setting: 80 },
+        );
+        for (const font of FONT) {
+          const keluar = await page.evaluate(({ html, font }) => {
+            const w = document.createElement("div");
+            w.style.cssText = `position:fixed;left:0;top:0;font-family:${font}`;
+            w.innerHTML = html;
+            document.body.appendChild(w);
+            const akar = w.firstElementChild;
+            const kotak = akar.getBoundingClientRect();
+            const hasil = [];
+            for (const el of akar.querySelectorAll("*")) {
+              const r = el.getBoundingClientRect();
+              if (r.width === 0 && r.height === 0) continue;
+              if (r.right > kotak.right + 0.5) {
+                hasil.push({ teks: (el.textContent || "").trim().slice(0, 22) || "(kotak)", lewat: +(r.right - kotak.right).toFixed(1) });
+              }
+            }
+            w.remove();
+            return hasil;
+          }, { html, font });
+          diperiksa++;
+          for (const k of keluar) {
+            salah(`${u.nama} / ${c.nama} / ${font.split(",")[0]} / "${namaLemari.trim()}": "${k.teks}" keluar ${k.lewat}px dari tepi kanan label — tercetak terpotong`);
+          }
+        }
+        }
+      }
+    }
+    console.log(`  ${diperiksa} gabungan diperiksa: tidak ada yang keluar dari tepi label.`);
+  }
+
 
   // Safari di iPad membesarkan sendiri ukuran huruf di blok yang lebar
   // (`text-size-adjust`). Karena `line-height` dinyatakan tanpa satuan, kotak
@@ -354,10 +441,10 @@ if (!CHROMIUM) {
     tanggalnya hanya supaya penjaganya lebih mudah ditulis.
   */
   const HALAMAN = [
-    ["50×30 ringkas", labelRingkasHTML(CLUTCH[1].b, UKURAN[0], QR, PALET_WARNA, CLUTCH[1].urut), tglMenetas],
-    ["40×30 ringkas", labelRingkasHTML(CLUTCH[1].b, UKURAN[1], QR, PALET_WARNA, CLUTCH[1].urut), tglMenetas],
-    ["50×30 termal", labelRingkasHTML(CLUTCH[1].b, UKURAN[2], QR, PALET_TERMAL, CLUTCH[1].urut), tglMenetas],
-    ["100×50 penuh", await CE.renderColorLabelHTML(CLUTCH[1].b, { w: 100, h: 50, full: true }, CLUTCH[1].urut), "21 Des 2026"],
+    ["50×30 ringkas", labelRingkasHTML(CLUTCH[1].b, UKURAN[0], QR, PALET_WARNA), tglMenetas],
+    ["40×30 ringkas", labelRingkasHTML(CLUTCH[1].b, UKURAN[1], QR, PALET_WARNA), tglMenetas],
+    ["50×30 termal", labelRingkasHTML(CLUTCH[1].b, UKURAN[2], QR, PALET_TERMAL), tglMenetas],
+    ["100×50 penuh", await CE.renderColorLabelHTML(CLUTCH[1].b, { w: 100, h: 50, full: true }), "21 Des 2026"],
     ["formulir clutch", LU.buildLabelHTML({ ...bFormulir, kode: LU.generateKodeLabel("A40", "C23", "2026-10-02"), qrDataUrl: QR }), null],
   ];
 

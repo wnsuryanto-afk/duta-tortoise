@@ -7,7 +7,6 @@ import { id as idLocale } from "date-fns/locale";
 import { renderColorLabelHTML } from "@/components/breeding/colorEggLabel";
 import { teksTray } from "@/lib/trayTelur";
 import { menetasClutch } from "@/lib/hasilInkubasi";
-import { urutanMenetas } from "@/lib/urutanMenetas";
 import { nomorClutchPerId, kodeClutch } from "@/lib/kodeClutch";
 import { UKURAN_LABEL_TELUR, UKURAN_TELUR_BAWAAN, cariUkuranTelur, rencanaLembarA4, susunLembarA4HTML, mmKePx, kunciClutch, kandidatLabel, centangAwal } from "@/lib/lembarLabel";
 
@@ -44,8 +43,8 @@ export function isCandlingLate(b) {
   return cd < new Date() && !b.candling_day_30_done;
 }
 
-async function renderLabelHTML(breeding, sizeDef, urutan = null, kode = null, inkubator = null) {
-  return renderColorLabelHTML(breeding, sizeDef, urutan, kode, inkubator);
+async function renderLabelHTML(breeding, sizeDef, kode = null, inkubator = null) {
+  return renderColorLabelHTML(breeding, sizeDef, kode, inkubator);
 }
 
 /**
@@ -81,8 +80,8 @@ async function htmlToPng(html, wPx, hPx, scale = 2) {
   return canvas.toDataURL("image/png");
 }
 
-async function renderLabelPng(breeding, sizeDef, urutan = null, kode = null, inkubator = null) {
-  const html = await renderLabelHTML(breeding, sizeDef, urutan, kode, inkubator);
+async function renderLabelPng(breeding, sizeDef, kode = null, inkubator = null) {
+  const html = await renderLabelHTML(breeding, sizeDef, kode, inkubator);
   return htmlToPng(html, mmKePx(sizeDef.w), mmKePx(sizeDef.h));
 }
 
@@ -94,10 +93,10 @@ async function renderLabelPng(breeding, sizeDef, urutan = null, kode = null, ink
  * sekarang di lib/lembarLabel.js, supaya penjaga bisa menghitung sendiri
  * berapa label yang benar-benar mendarat di kertas.
  */
-async function renderA4SheetPng(breedings, sizeDef, urutanPerId = null, nomorPerId = null, incubators = []) {
+async function renderA4SheetPng(breedings, sizeDef, nomorPerId = null, incubators = []) {
   const labelDef = sizeDef || cariUkuranTelur(UKURAN_TELUR_BAWAAN);
   const labelHtmls = [];
-  for (const b of breedings) labelHtmls.push(await renderLabelHTML(b, labelDef, urutanPerId?.get(b.id) ?? null, kodeClutch(b, nomorPerId?.get(b.id)), cariInkubator(b, incubators)));
+  for (const b of breedings) labelHtmls.push(await renderLabelHTML(b, labelDef, kodeClutch(b, nomorPerId?.get(b.id)), cariInkubator(b, incubators)));
   const { html, wA4, hA4 } = susunLembarA4HTML(labelHtmls, labelDef);
   // scale 1: lihat catatan di htmlToPng — lembar A4 sudah 300 DPI, dan
   // menggandakannya membuat kanvasnya melewati batas Safari di iPad.
@@ -149,16 +148,12 @@ export default function EggLabelGenerator({ breedings = [], allActiveBreedings =
   );
 
   /*
-    Nomor urut menetas untuk tiap clutch, dihitung SAAT MENCETAK.
+    Nomor urut menetas TIDAK LAGI dicetak di label — 23 Nov 2026.
 
-    Diambil dari seluruh clutch yang sedang dierami, bukan hanya yang
-    dicentang: nomor yang dihitung dari daftar centangan akan berubah hanya
-    karena orang mencentang label lain, dan dua kotak di rak yang sama bisa
-    berakhir membawa nomor yang sama.
-
-    Sumbernya urutanMenetas() — aturan yang sama dengan daftar di tab
-    Inkubator, jadi nomor di label tidak bisa berselisih dengan nomor di
-    layar.
+    Alasannya ditulis lengkap di components/breeding/labelRingkas.js:
+    nomor yang tercetak kehilangan jangkarnya begitu clutch pertama
+    menetas. Tanggal perkiraan menetas yang menggantikannya, dan nomor
+    urut yang hidup tetap ada di lembar tempel A4 untuk pintu inkubator.
   */
   /*
     Nomor clutch tiap betina. `clutch_number` yang sudah tersimpan selalu
@@ -179,14 +174,6 @@ export default function EggLabelGenerator({ breedings = [], allActiveBreedings =
   const inkubatorUntuk = useCallback(
     (b) => cariInkubator(b, incubators),
     [incubators],
-  );
-
-  const urutanPerId = useMemo(() => {
-    const sumber = allActiveBreedings.length > 0 ? allActiveBreedings : breedings;
-    const peta = new Map();
-    for (const baris of urutanMenetas(sumber)) peta.set(baris.id, baris.urutan);
-    return peta;
-  }, [breedings, allActiveBreedings]
   );
 
   const [terpilih, setTerpilih] = useState(() => centangAwal(breedings));
@@ -223,12 +210,12 @@ export default function EggLabelGenerator({ breedings = [], allActiveBreedings =
     if (!open || !contoh) { setPratinjau(null); return; }
     let batal = false;
     setPratinjauSibuk(true);
-    renderLabelPng(contoh, sizeDef, urutanPerId.get(contoh.id) ?? null, kodeUntuk(contoh), inkubatorUntuk(contoh))
+    renderLabelPng(contoh, sizeDef, kodeUntuk(contoh), inkubatorUntuk(contoh))
       .then((url) => { if (!batal) setPratinjau(url); })
       .catch(() => { if (!batal) setPratinjau(null); })
       .finally(() => { if (!batal) setPratinjauSibuk(false); });
     return () => { batal = true; };
-  }, [open, contoh, sizeDef, urutanPerId, kodeUntuk, inkubatorUntuk]);
+  }, [open, contoh, sizeDef, kodeUntuk, inkubatorUntuk]);
 
   const triggerDownload = useCallback((dataUrl, filename) => {
     const a = document.createElement("a");
@@ -244,7 +231,7 @@ export default function EggLabelGenerator({ breedings = [], allActiveBreedings =
     const out = [];
     for (const b of dipilih) {
       try {
-        out.push({ breeding: b, dataUrl: await renderLabelPng(b, sizeDef, urutanPerId.get(b.id) ?? null, kodeUntuk(b), inkubatorUntuk(b)) });
+        out.push({ breeding: b, dataUrl: await renderLabelPng(b, sizeDef, kodeUntuk(b), inkubatorUntuk(b)) });
       } catch {
         out.push({ breeding: b, dataUrl: null });
       }
@@ -274,7 +261,7 @@ export default function EggLabelGenerator({ breedings = [], allActiveBreedings =
     setA4Generating(true);
     setA4Done(false);
     try {
-      const dataUrl = await renderA4SheetPng(dipilih, sizeDef, urutanPerId, nomorPerId, incubators);
+      const dataUrl = await renderA4SheetPng(dipilih, sizeDef, nomorPerId, incubators);
       triggerDownload(dataUrl, `lembar-A4-label-telur-${sizeTag}-${format(new Date(), "ddMMyyyy")}.png`);
       setA4Done(true);
       setTimeout(() => setA4Done(false), 3500);

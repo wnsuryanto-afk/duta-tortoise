@@ -68,12 +68,8 @@ export const PALET_WARNA = {
   trayKosongBg: "#DC2626",
   trayKosongFg: "#FFFFFF",
   trayGaris: "transparent",
-  // Lencana URUT: latar terang di kepala hijau, supaya angkanya terbaca dari
-  // jarak rak tanpa bersaing dengan lencana TRAY yang putih penuh.
   pakaiWarnaInduk: true,
-  urutBg: "#95D5B2",
-  urutFg: "#1B4332",
-  urutGaris: "transparent",
+
   kapsi: "#2D6A4F",
   besar: "#14532D",
   sampai: "#40916C",
@@ -116,10 +112,6 @@ export const PALET_TERMAL = {
   candTgl: "#000",
   candKotak: "#000",
   bulat: false,
-  // Termal hanya hitam-putih: lencana urut memakai bingkai, bukan latar.
-  urutBg: "#FFFFFF",
-  urutFg: "#000",
-  urutGaris: "#000",
 };
 
 /**
@@ -265,9 +257,8 @@ export function faktorMuat(ukuranHuruf = [], tinggiBadan = 0, bantalanTegak = 0)
  * @param {object} ukuran     { wPx, hPx }
  * @param {string} qrDataUrl  QR yang sudah dibangkitkan pemanggil
  * @param {object} palet      PALET_WARNA atau PALET_TERMAL
- * @param {number|null} urutan  urutan menetas; null bila tidak diketahui
  */
-export function labelRingkasHTML(breeding, { wPx, hPx }, qrDataUrl, palet, urutan = null, kode = null, inkubator = null) {
+export function labelRingkasHTML(breeding, { wPx, hPx }, qrDataUrl, palet, kode = null, inkubator = null) {
   const K = palet;
   const pad = Math.max(3, Math.round(wPx * 0.022));
   const { kepala: hdrH, candling: candH, badan: bodyH } = tinggiJalur(hPx);
@@ -459,38 +450,40 @@ export function labelRingkasHTML(breeding, { wPx, hPx }, qrDataUrl, palet, uruta
   const gMeta = kecil(fMeta);
 
   /*
-    LENCANA URUTAN MENETAS — 14 Nov 2026.
+    LENCANA URUT DIBUANG — 23 Nov 2026.
 
-    "Alangkah baiknya kalau ada nomor urut. Jadi kita menaruh kotak telurnya,
-    bisa lihat dari sisi labelnya urutan nomor berapa berdasarkan netasnya."
+    Dipasang 14 Nov atas permintaan pemiliknya: "bisa lihat dari sisi
+    labelnya urutan nomor berapa berdasarkan netasnya." Dibuang kembali atas
+    pengamatan pemiliknya sendiri sembilan hari kemudian:
 
-    ── Kenapa nomor tercetak di sini AMAN, padahal urutannya berubah ────
+      "Jika sudah menetas, otomatis nomornya akan terus bergerak."
 
-    Begitu clutch nomor 1 menetas, yang nomor 2 menjadi nomor 1, dan angka
-    yang terlanjur tercetak di kotak-kotak lain jadi tidak lagi mulai dari
-    satu. Itu terdengar seperti alasan untuk tidak mencetaknya sama sekali —
-    dan memang itu alasan yang dipakai untuk TIDAK mencetak jumlah menetas.
+    Pembelaan yang ditulis di sini waktu itu berbunyi: nomornya memang
+    bergeser semua bersama-sama, tetapi URUTAN kotak di rak tetap benar,
+    jadi aman. Pembelaan itu menjawab pertanyaan yang salah.
 
-    Bedanya: yang dipakai orang dari nomor ini bukan angkanya, melainkan
-    URUTANNYA. Jendela menetas tiap clutch sama lebarnya, jadi dua clutch
-    tidak pernah bertukar tempat; nomor yang tercetak boleh bergeser semua
-    bersama-sama, tetapi susunan kotak di rak tetap benar selamanya. Jumlah
-    menetas tidak punya sifat itu — angka 4 yang tercetak akan benar-benar
-    salah begitu telur kelima menetas.
+    Yang ditanyakan orang di depan rak bukan "siapa duluan di antara kotak
+    ini" melainkan "apakah INI yang berikutnya". Nomor 1 menjawabnya; nomor
+    7 tidak menjawab apa pun tanpa tahu enam lainnya sudah menetas. Begitu
+    clutch pertama menetas, tidak ada lagi kotak bernomor 1 di rak itu —
+    angka yang tersisa kehilangan jangkarnya, dan angka tanpa jangkar
+    membuat orang berhenti mempercayai seluruh labelnya.
 
-    Nomornya dihitung saat MENCETAK, dari clutch yang sedang dierami, dan
-    diteruskan dari EggLabelGenerator. Label yang tidak tahu urutannya —
-    misalnya dicetak dari layar lain — tidak menampilkan lencana ini sama
-    sekali, bukan menampilkan "?" yang menggoda untuk dipercaya.
+    Ada cacat kedua yang tidak terlihat waktu itu: pembelaannya bersandar
+    pada "jendela menetas tiap clutch sama lebarnya, jadi dua clutch tidak
+    pernah bertukar tempat". Itu hanya benar selama tanggal bertelurnya
+    tidak pernah dikoreksi. Clutch bertanda `tanggal_perkiraan` — telur yang
+    ditemukan terkubur — tanggalnya memang taksiran, dan sekali dikoreksi
+    urutannya benar-benar bertukar. Kertas di kotak tidak ikut berubah.
+
+    Penggantinya sudah ada di label dan tidak pernah basi: TANGGAL
+    perkiraan menetas, tulisan terbesar di label ini. Tanggal tidak
+    bergeser ketika kotak lain menetas.
+
+    Nomor urut yang hidup tetap ada di LEMBAR TEMPEL A4 untuk pintu
+    inkubator (lib/lembarUrutan.js) — di sana ia boleh bergerak, karena
+    lembarnya dicetak ulang kapan saja dan tidak menempel di satu kotak.
   */
-  const fUrutLbl = fs(0.03);
-  const fUrut = fs(0.072);
-  const urutanHtml = Number.isFinite(Number(urutan)) && Number(urutan) > 0
-    ? `<div style="flex-shrink:0;background:${K.urutBg};border:1.5px solid ${K.urutGaris};border-radius:${r(Math.round(hdrH * 0.16))};padding:${Math.round(hdrH * 0.04)}px ${Math.round(pad * 0.8)}px;text-align:center">
-      <div style="font-weight:800;letter-spacing:1px;color:${K.urutFg};${gayaBaris(fUrutLbl)}">URUT</div>
-      <div style="font-weight:900;color:${K.urutFg};${gayaBaris(fUrut)}">${Number(urutan)}</div>
-    </div>`
-    : "";
 
   /*
     KEPALA LABEL — ditata ulang 16 Nov 2026.
@@ -539,7 +532,6 @@ export function labelRingkasHTML(breeding, { wPx, hPx }, qrDataUrl, palet, uruta
     <div style="flex:1;min-width:0">
       <div style="font-weight:900;color:${K.kepalaFg};${gayaBaris(fKode)}">${kodeTampil}</div>
     </div>
-    ${urutanHtml}
     <div style="flex-shrink:0;background:${trayBg};border:1.5px solid ${K.trayGaris};border-radius:${r(Math.round(hdrH * 0.16))};padding:${Math.round(hdrH * 0.04)}px ${Math.round(pad * 0.9)}px;text-align:center">
       <div style="font-weight:800;letter-spacing:1px;color:${trayFg};${gayaBaris(fTrayLbl)}">BAKI</div>
       <div style="font-weight:900;color:${trayFg};${gayaBaris(fTray)}">${trayTeks}</div>
@@ -616,12 +608,27 @@ export function labelRingkasHTML(breeding, { wPx, hPx }, qrDataUrl, palet, uruta
   ].filter(Boolean).join(" &middot; ");
   const isiLemari = [namaLemari, setelan].filter(Boolean).join(" &middot; ");
   const fLemari = fs(0.038);
+  /*
+    KETERANGAN LEMARI MENGALAH LEBIH DULU — diperbaiki 23 Nov 2026.
+
+    Diukur di Chromium pada empat tumpukan huruf: pada label 40 × 30 mm,
+    kotak centang teropong KELUAR 5px dari tepi label dan terpotong
+    printer. Sebabnya pita bawah ini: blok kirinya `flex:0 0 auto` — tidak
+    pernah mengalah — jadi "TEROPONG H+30 · TERLAMBAT" plus tanggalnya
+    mendorong kotak centang keluar begitu keterangan lemari ikut masuk
+    (17 Nov 2026).
+
+    Sekarang keduanya boleh menyempit, dan lemari menyempit DUA KALI lebih
+    cepat: nama inkubator boleh terpotong, tanggal teropong dan kotak
+    centangnya tidak. Kotak centang tetap `flex-shrink:0` — ia yang
+    dicoret pulpen, jadi ia yang paling tidak boleh hilang.
+  */
   const lemariHtml = isiLemari
-    ? `<div style="flex:1 1 auto;min-width:0;text-align:right;color:${telat ? K.candFgTelat : K.candFg};${gayaBaris(fLemari)}">${isiLemari}</div>`
+    ? `<div style="flex:0 2 auto;min-width:0;text-align:right;color:${telat ? K.candFgTelat : K.candFg};${gayaBaris(fLemari)}">${isiLemari}</div>`
     : `<div style="flex:1 1 auto"></div>`;
 
   const candlingHtml = `<div style="min-height:${candH}px;box-sizing:border-box;background:${telat ? K.candBgTelat : K.candBg};border-top:2px solid ${telat ? K.candGarisTelat : K.candGaris};padding:${Math.round(pad * 0.3)}px ${pad}px;display:flex;align-items:center;gap:${pad}px;flex:0 0 auto">
-    <div style="flex:0 0 auto;min-width:0">
+    <div style="flex:1 1 auto;min-width:0">
       <div style="font-weight:800;letter-spacing:0.8px;color:${telat ? K.candFgTelat : K.candFg};${gayaBaris(fCandLbl)}">TEROPONG H+30${telat ? " · TERLAMBAT" : ""}</div>
       <div style="font-weight:900;color:${telat ? K.candFgTelat : K.candTgl};${gayaBaris(fCandTgl)}">${cdStr}</div>
     </div>
