@@ -1810,6 +1810,88 @@ if (T.clutchTanpaTray(beres).length !== 0 || T.bentrokTrayAktif(beres).length !=
   temuan.push("tray: keadaan yang sudah beres masih memunculkan peringatan");
 }
 
+/*
+  BAKI DIBANDINGKAN PER INKUBATOR — 23 Nov 2026.
+
+  Keadaan NYATA hari itu: Inkubator 1 memakai baki 3, 7, 8, 9, 32 dan
+  Showcase 2pintu memakai baki 5, 6, 8, 9, 10, 11, 12. Baki 8 dan 9 ada di
+  DUA lemari sekaligus — baki fisiknya berbeda, nomornya kebetulan sama
+  karena tiap lemari dinomori dari satu.
+
+  Pemeriksaan satu-kebun menuduh keduanya bentrok. Peringatan palsu lebih
+  berbahaya daripada tidak ada peringatan: begitu orang terbiasa melihat
+  "Baki 9 sudah dipakai" pada pengisian yang benar, peringatan yang ASLI —
+  dua clutch di satu baki di lemari yang SAMA — ikut diabaikan. Itu
+  bentrokan yang menghapus silsilah.
+*/
+const DUA_LEMARI = [
+  { id: "i1-c23", female_name: "C23", incubator_name: "Inkubator 1", tray_numbers: [9], status: "bertelur" },
+  { id: "sc-b31", female_name: "B31", incubator_name: "Showcase 2pintu", tray_numbers: [9], status: "bertelur" },
+  { id: "i1-c22", female_name: "C22", incubator_name: "Inkubator 1", tray_number: 8, status: "bertelur" },
+  { id: "sc-b82", female_name: "B82", incubator_name: "Showcase 2pintu", tray_numbers: [8], status: "bertelur" },
+  // Baki 11 HANYA ada di Showcase. Tanpa baris ini, uji merah di bawah lolos
+  // palsu: kalau saringan lemarinya dibuang, baki 9 dan 8 tetap "terpakai"
+  // di Inkubator 1 karena lemari itu memang memakai keduanya.
+  { id: "sc-c23", female_name: "C23", incubator_name: "Showcase 2pintu", tray_numbers: [11], status: "bertelur" },
+];
+if (T.trayBentrok(DUA_LEMARI).length !== 0) {
+  temuan.push(`trayBentrok: baki bernomor sama di lemari BERBEDA dituduh bentrok (${JSON.stringify(T.trayBentrok(DUA_LEMARI).map((x) => [x.inkubator, x.tray]))})`);
+}
+if (T.bentrokTrayAktif(DUA_LEMARI).length !== 0) {
+  temuan.push("bentrokTrayAktif: baki bernomor sama di lemari berbeda dituduh bentrok");
+}
+
+// Bentrok yang ASLI — satu lemari, satu baki, dua clutch — tetap tertangkap.
+const SATU_LEMARI = [
+  { id: "a", female_name: "C23", incubator_name: "Inkubator 1", tray_numbers: [9], status: "bertelur" },
+  { id: "b", female_name: "C22", incubator_name: "Inkubator 1", tray_number: 9, status: "bertelur" },
+];
+const bSatu = T.trayBentrok(SATU_LEMARI);
+if (bSatu.length !== 1 || bSatu[0].tray !== 9 || bSatu[0].clutch.length !== 2 || bSatu[0].inkubator !== "Inkubator 1") {
+  temuan.push(`trayBentrok: bentrok sungguhan di satu lemari tidak tertangkap (${JSON.stringify(bSatu.map((x) => [x.inkubator, x.tray, x.clutch.length]))})`);
+}
+
+// Nama lemari dinormalkan: data sungguhan memuat "Inkubator  kecil " dengan
+// spasi ganda dan spasi di ujung. Dua tulisan itu lemari yang SAMA.
+const EJAAN = [
+  { id: "a", incubator_name: "Inkubator  kecil ", tray_numbers: [13], status: "bertelur" },
+  { id: "b", incubator_name: "inkubator kecil", tray_numbers: [13], status: "bertelur" },
+];
+if (T.trayBentrok(EJAAN).length !== 1) {
+  temuan.push("trayBentrok: dua ejaan nama lemari yang sama tidak dianggap satu lemari");
+}
+
+// incubator_id menang atas nama — nama boleh diganti, idnya tidak.
+const LEWAT_ID = [
+  { id: "a", incubator_id: "inc1", incubator_name: "Inkubator 1", tray_numbers: [4], status: "bertelur" },
+  { id: "b", incubator_id: "inc1", incubator_name: "Inkubator Satu", tray_numbers: [4], status: "bertelur" },
+];
+if (T.trayBentrok(LEWAT_ID).length !== 1) {
+  temuan.push("trayBentrok: dua clutch dengan incubator_id sama tidak dianggap satu lemari");
+}
+
+// trayTerpakai hanya melihat lemari yang sedang diisi.
+const terpakaiI1 = T.trayTerpakai(DUA_LEMARI, { inkubator: { incubator_name: "Inkubator 1" } });
+if (terpakaiI1.has(11)) {
+  temuan.push("trayTerpakai: baki milik lemari lain ikut dihitung terpakai");
+}
+if (!terpakaiI1.has(9) || !terpakaiI1.has(8)) {
+  temuan.push("trayTerpakai: baki yang benar-benar terpakai di lemari itu tidak terbaca");
+}
+// Yang ditunjuk untuk baki 9 harus clutch Inkubator 1, bukan yang di Showcase.
+if (terpakaiI1.get(9)?.id !== "i1-c23") {
+  temuan.push(`trayTerpakai: baki 9 ditunjuk ke clutch lemari lain (${terpakaiI1.get(9)?.id})`);
+}
+const terpakaiSC = T.trayTerpakai(DUA_LEMARI, {
+  kecuali: "sc-b31",
+  inkubator: { incubator_name: "Showcase 2pintu" },
+});
+if (terpakaiSC.has(9)) {
+  temuan.push("trayTerpakai: clutch yang sedang diedit masih dihitung memakai bakinya sendiri");
+}
+
+const trayLemariUji = 9;
+
 /* ── 10. Setelan alarm inkubator: target harus di DALAM pitanya ────── */
 
 /*
@@ -4480,6 +4562,6 @@ if (temuan.length) {
 console.log(
   `Ronda lengkap (${ronda.length} kandang dari ${NYATA.length} tercatat, keempat Bonsai ikut), ` +
   `${syarat.length} syarat muat ulang + ${jadwalUji.length} irama jadwal + ${belanjaUji.length} barang belanja + ` +
-  `resep v7 (${RESMI.length} bahan) + ${stokUji.length} golongan stok + ${cariUji.length} pencarian induk + ${bulanUji.length} saringan bulan + ${mundurUji.length} hitung mundur + ${mendesakUji.length} clutch mendesak + ${betinaUji.length} peringkat betina + ${tahunanUji.length} rekap tahunan + ${fertilUji.length} hitungan fertil + ${tanggalUji.length} tanggal tak terpercaya + ${racikUji.length} izin meracik + ${usulUji.length} usul poin AI + ${setelanUji.length} kunci setelan + ${miripUji.length + miripBaruUji.length} judul mirip tugas + ${anakanUji.length} bentuk anakan + ${barisUji.length} kunci baris checklist + ${hariUji.length} bentuk hari pembayaran surut + ${jendelaUji.length} jendela bayar surut + ${tandaUjiKasus.length + checklistBaruKasus.length} penanda data uji + ${siklusUji.length} siklus bertelur + ${cekKandang.length} rekam kandang + ${jumlahUji.length} jumlah poin sejudul + ${ongkirUji.length} penanggung ongkir + ${trayUji.length} tray telur + ${ambangUji.length} ambang + ${alarmUji.length} alarm inkubator + ${targetUji.length} kemajuan target + ${klusterUji.length} umur kluster penyakit + 10 kelompok inisiatif + ${hargaUji.length + barangUji.length} harga supplier + ${andalUji.length} keandalan supplier + ${bersihUji.length} kolom kura dibersihkan + ${hargaUjiKura.length} harga beli kura + ${awalUji.length + telurUji.length + massalUji.length} baris telur + ${hbUji.length + hbKawananUji.length} isian massal harga beli + ${niatUji.length} jawaban baris isian + ${pitaUji.length} pita ukuran + ${asetUji.length} nilai aset + ${brgUji.length} harga barang gudang + ${asalUji.length} baris kembar asal + ${susunUji.length} susunan nilai + ${teratasUji.length} kelompok teratas + ${klaimDiperiksa} pemetaan sumber kura + ${pembuatProfil} pembuat profil pembeli + ${namaMiripUji.length} nama mirip + ${barisPakanUji} baris pakan satu pintu + ${clutchKembarUji} clutch kembar + ${modalUji.length} modal kerja + ${sebandingUji.length} selisih sebanding + ${zonaUji} tanggal setempat lintas zona + ${wibUji} tanggal WIB sisi server + ${muatUji} pemulihan unduhan halaman + ${kedaluwarsaUji} penilaian kedaluwarsa + ${indukUji} telur berinduk perkiraan diuji.`,
+  `resep v7 (${RESMI.length} bahan) + ${stokUji.length} golongan stok + ${cariUji.length} pencarian induk + ${bulanUji.length} saringan bulan + ${mundurUji.length} hitung mundur + ${mendesakUji.length} clutch mendesak + ${betinaUji.length} peringkat betina + ${tahunanUji.length} rekap tahunan + ${fertilUji.length} hitungan fertil + ${tanggalUji.length} tanggal tak terpercaya + ${racikUji.length} izin meracik + ${usulUji.length} usul poin AI + ${setelanUji.length} kunci setelan + ${miripUji.length + miripBaruUji.length} judul mirip tugas + ${anakanUji.length} bentuk anakan + ${barisUji.length} kunci baris checklist + ${hariUji.length} bentuk hari pembayaran surut + ${jendelaUji.length} jendela bayar surut + ${tandaUjiKasus.length + checklistBaruKasus.length} penanda data uji + ${siklusUji.length} siklus bertelur + ${cekKandang.length} rekam kandang + ${jumlahUji.length} jumlah poin sejudul + ${ongkirUji.length} penanggung ongkir + ${trayUji.length} tray telur + ${trayLemariUji} baki per inkubator + ${ambangUji.length} ambang + ${alarmUji.length} alarm inkubator + ${targetUji.length} kemajuan target + ${klusterUji.length} umur kluster penyakit + 10 kelompok inisiatif + ${hargaUji.length + barangUji.length} harga supplier + ${andalUji.length} keandalan supplier + ${bersihUji.length} kolom kura dibersihkan + ${hargaUjiKura.length} harga beli kura + ${awalUji.length + telurUji.length + massalUji.length} baris telur + ${hbUji.length + hbKawananUji.length} isian massal harga beli + ${niatUji.length} jawaban baris isian + ${pitaUji.length} pita ukuran + ${asetUji.length} nilai aset + ${brgUji.length} harga barang gudang + ${asalUji.length} baris kembar asal + ${susunUji.length} susunan nilai + ${teratasUji.length} kelompok teratas + ${klaimDiperiksa} pemetaan sumber kura + ${pembuatProfil} pembuat profil pembeli + ${namaMiripUji.length} nama mirip + ${barisPakanUji} baris pakan satu pintu + ${clutchKembarUji} clutch kembar + ${modalUji.length} modal kerja + ${sebandingUji.length} selisih sebanding + ${zonaUji} tanggal setempat lintas zona + ${wibUji} tanggal WIB sisi server + ${muatUji} pemulihan unduhan halaman + ${kedaluwarsaUji} penilaian kedaluwarsa + ${indukUji} telur berinduk perkiraan diuji.`,
 );
 process.exit(0);

@@ -588,7 +588,18 @@ export default function BreedingForm({ open, onClose, editData }) {
                   ada lagi cara tahu anak itu anak siapa, dan silsilah yang
                   hilang tidak bisa dipulihkan belakangan.
                 */
-                const terpakai = trayTerpakai(breedings, { kecuali: editData?.id });
+                /*
+                  Dibandingkan PER INKUBATOR, bukan satu kebun — 23 Nov 2026.
+
+                  Lemarinya diambil dari FORMULIR yang sedang diisi, bukan
+                  dari editData: orang bisa memindahkan clutch ke lemari lain
+                  dalam formulir yang sama, dan peringatannya harus mengikuti
+                  lemari barunya. Alasan lengkapnya di lib/trayTelur.js.
+                */
+                const terpakai = trayTerpakai(breedings, {
+                  kecuali: editData?.id,
+                  inkubator: { incubator_name: form.incubator_name },
+                });
                 const bentrok = dipilih.filter((t) => terpakai.has(t));
                 return (
                   <>
@@ -597,7 +608,7 @@ export default function BreedingForm({ open, onClose, editData }) {
                     </p>
                     {bentrok.length > 0 && (
                       <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
-                        <strong>Baki {bentrok.join(", ")} sudah dipakai clutch lain</strong> —{" "}
+                        <strong>Baki {bentrok.join(", ")} sudah dipakai clutch lain di {form.incubator_name}</strong> —{" "}
                         {bentrok
                           .map((t) => {
                             const b = terpakai.get(t);

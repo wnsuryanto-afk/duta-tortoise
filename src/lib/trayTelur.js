@@ -61,6 +61,38 @@ export function teksTray(breeding) {
 }
 
 /**
+ * Kunci "lemari yang sama" untuk membandingkan baki.
+ *
+ * ── Kenapa baki dibandingkan PER INKUBATOR, bukan satu kebun ──────────────
+ *
+ * Sampai 23 Nov 2026 kedua pemeriksaan di bawah membandingkan nomor baki ke
+ * SELURUH kebun. Diukur pada data hari itu, kebun ini tidak menomori
+ * bakinya begitu:
+ *
+ *   Inkubator 1      baki 3, 7, 8, 9, 32
+ *   Showcase 2pintu  baki 5, 6, 8, 9, 10, 11, 12
+ *   Inkubator kecil  baki 13
+ *
+ * Baki 8 dan 9 muncul di DUA lemari sekaligus, dan itu benar: baki fisiknya
+ * berbeda, cuma nomornya kebetulan sama karena tiap lemari dinomori dari
+ * satu. Pemeriksaan satu-kebun menuduh keduanya bentrok.
+ *
+ * Peringatan palsu lebih berbahaya daripada tidak ada peringatan: begitu
+ * orang terbiasa melihat "Baki 9 sudah dipakai" pada pengisian yang
+ * sebenarnya benar, peringatan yang ASLI — dua clutch di satu baki di
+ * lemari yang sama — ikut diabaikan. Itu bentrokan yang menghapus silsilah.
+ *
+ * Nama inkubator dinormalkan karena data sungguhan memuat "Inkubator  kecil "
+ * dengan spasi ganda dan spasi di ujung.
+ */
+export function kunciInkubator(breeding) {
+  if (!breeding) return "";
+  const id = (breeding.incubator_id || "").toString().trim();
+  if (id) return `id:${id}`;
+  return (breeding.incubator_name || "").toString().trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
  * Tray yang dipakai LEBIH DARI SATU clutch yang sedang dierami.
  *
  * ── Kenapa ini perlu diperiksa ────────────────────────────────────────────
@@ -80,22 +112,35 @@ export function trayBentrok(breedings = [], { kecuali = null } = {}) {
   const peta = new Map();
   for (const b of breedings || []) {
     if (!b || b.id === kecuali) continue;
+    const lemari = kunciInkubator(b);
     for (const t of daftarTray(b)) {
-      if (!peta.has(t)) peta.set(t, []);
-      peta.get(t).push(b);
+      const kunci = `${lemari}__${t}`;
+      if (!peta.has(kunci)) peta.set(kunci, { tray: t, inkubator: b.incubator_name || "", clutch: [] });
+      peta.get(kunci).clutch.push(b);
     }
   }
-  return [...peta.entries()]
-    .filter(([, isi]) => isi.length > 1)
-    .map(([tray, clutch]) => ({ tray, clutch }))
-    .sort((a, b) => a.tray - b.tray);
+  return [...peta.values()]
+    .filter((x) => x.clutch.length > 1)
+    .sort((a, b) => a.tray - b.tray || String(a.inkubator).localeCompare(String(b.inkubator)));
 }
 
-/** Tray yang sedang terpakai oleh clutch lain — untuk memperingatkan saat mengisi. */
-export function trayTerpakai(breedings = [], { kecuali = null } = {}) {
+/**
+ * Tray yang sedang terpakai oleh clutch lain DI LEMARI YANG SAMA —
+ * untuk memperingatkan saat mengisi.
+ *
+ * `inkubator` adalah clutch yang sedang diisi (atau apa pun yang punya
+ * `incubator_name`/`incubator_id`). Tanpa itu kuncinya kosong, dan yang
+ * dibandingkan hanya clutch yang lemarinya juga belum diisi — bukan
+ * seluruh kebun. Memilih lemari dulu adalah syarat formulirnya, jadi
+ * keadaan itu hanya terjadi sebelum orang sempat memilih, dan saat itu
+ * memperingatkan apa pun hanya mengganggu.
+ */
+export function trayTerpakai(breedings = [], { kecuali = null, inkubator = null } = {}) {
+  const lemariIni = kunciInkubator(inkubator);
   const peta = new Map();
   for (const b of breedings || []) {
     if (!b || b.id === kecuali) continue;
+    if (kunciInkubator(b) !== lemariIni) continue;
     for (const t of daftarTray(b)) if (!peta.has(t)) peta.set(t, b);
   }
   return peta;
